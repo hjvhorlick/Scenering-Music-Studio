@@ -20,3 +20,7 @@ Optional no-download diagnostic: `python -m http.server 8000 --directory feasibi
 ### Hosted build (maintainer only)
 
 The **Build ACE-Step feasibility prototype** GitHub Actions workflow stages the pinned sources on a GitHub runner and uploads the static `dist` artifact. This is an alternative to building in Arena, whose outbound network cannot reach Hugging Face. It does not download weights or run inference. Serve the artifact over HTTPS at the origin root (the unmodified worker requests `/silence_latent.bin`); end users should receive only that URL, not setup commands. An artifact is not a deployment or a passing engine test.
+
+### Optional same-origin Embed Tokens test
+
+The reported download failure is at **Embed Tokens**. For a private feasibility build, after confirming hosting permissions, a maintainer can dispatch the workflow with `stage_embed_tokens` enabled. It downloads only the failing graph and its external data from the pinned ONNX revision, streams them to disk, verifies their sizes and SHA-256 against Hugging Face metadata, and serves them separately from the JavaScript bundle under `/model-assets/<revision>/`. The browser still requests them only on generation; the worker's cache logic and model configuration are unchanged. Other model files still use their upstream locations. The default build does not package weights, and no weight files belong in Git. A same-origin build must be hosted at the site root over HTTPS.

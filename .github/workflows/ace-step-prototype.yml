@@ -1,15 +1,20 @@
 name: Build ACE-Step feasibility prototype
 on:
   workflow_dispatch:
+    inputs:
+      stage_embed_tokens:
+        description: Include verified Embed Tokens files for an approved private test
+        type: boolean
+        default: false
   push:
-    branches: ['arena/f68eb01f-scenering-music-studio']
+    branches: ['main', 'arena/b61551c2-scenering-music-studio']
     paths: ['feasibility/**', '.github/workflows/ace-step-prototype.yml']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,6 +22,9 @@ jobs:
           node-version: '22'
       - name: Stage pinned reference assets
         run: python3 feasibility/setup-engine.py
+      - name: Stage Embed Tokens files for same-origin delivery
+        if: ${{ inputs.stage_embed_tokens }}
+        run: python3 feasibility/stage-embed-tokens.py
       - name: Bundle the browser app and workers
         working-directory: feasibility/.engine
         run: |
