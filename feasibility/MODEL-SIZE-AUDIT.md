@@ -73,3 +73,19 @@ Not with the existing workers unchanged. `loadModels()` starts and awaits the LM
 2. Run the unchanged reference on a suitable browser first as a quality control. Then compare isolated DiT Q4v2 and DiT+text Q4 builds; check graph signatures, external data and provider placement on the way. Do not use the known-bad condition encoder as a shortcut.
 3. On each candidate, generate several real 10-second WAVs with the same prompts (and seed if a test harness provides one). Validate duration, stereo playback, silence/clipping/artifacts, coherence, and prompt adherence by listening. Test cancellation in loading and inference, release/reload, and cold/warm cache reuse.
 4. On the ASUS record actual request bytes, peak browser and GPU process memory, Windows available RAM and shared GPU memory, time by stage, exact failures and stability. Distinguish observed results from estimates. Do not approve a configuration until it produces playable audio repeatedly on the target.
+
+## Comparison build and remaining evidence
+
+The repository checkout contains a source-staging recipe, not the weights, installed dependencies, or staged workers. The lockfile and workers are retrieved from the pinned Space during the build. Consequently this checkout cannot prove the full resolved production dependency list, shipped runtime assets, or export signatures. Do not remove packages or alternate artifacts based on filename alone. In a successful staged build, record the lockfile dependency tree, the generated `dist` inventory, and the cold HAR; classify unmatched files as shipped-but-unrequested versus dev-only before considering removal. The current prototype exposes instrumentals only. A vocal path has not been tested and assets must not be marked vocal-only merely because their names refer to lyrics.
+
+The workflow now has a manual `dit: q4v2` comparison option. It replaces only the DiT filename in the generated worker, preserving the pinned FP32 condition encoder, Q4 LM, stage order and cache behavior. Push builds and the default manual option remain FP16. Use separate HTTPS test origins or clean browser profiles for cold measurements and the same origin/profile for warm measurements. Keep delivery mode identical across both builds. The candidate remains an experiment even if bundling succeeds: external-data and ONNX input/output compatibility must be demonstrated by actual inference.
+
+| Measurement | FP16 | DiT Q4v2 |
+|---|---|---|
+| Scheduled model payload (manifest sum, not a HAR) | 10,177,072,902 B | 8,133,888,155 B |
+| Actual cold/warm bytes, including dependencies | Not measured | Not measured |
+| Peak browser RAM and shared GPU memory | Not measured | Not measured |
+| Timings, WAV playback and quality | No WAV; ASUS reported Embed Tokens network error | Not run |
+| Cancellation and cache reuse | Not verified in real inference | Not verified |
+
+For each real run record browser/version, hardware and free RAM, delivery mode, actual received bytes, stage at peak memory, load and generation seconds, and WAV duration, audible clipping, artifacts and coherence. Use several matched prompts; the upstream generation is stochastic, so a single clip is not a quality comparison. Cancel once during download and once during inference in separate runs; verify that the browser stops doing work and does not save a partial WAV. Relaunch on the same origin and verify network reuse after worker termination, not merely a repeat generation with models still resident. For stage-by-stage memory work, measure the unchanged build first, then test serialized execution separately so it is not confused with the DiT precision change.

@@ -2,6 +2,11 @@ name: Build ACE-Step feasibility prototype
 on:
   workflow_dispatch:
     inputs:
+      dit:
+        description: DiT comparison build (FP16 is the reference)
+        type: choice
+        options: [fp16, q4v2]
+        default: fp16
       stage_embed_tokens:
         description: Include verified Embed Tokens files for an approved private test
         type: boolean
@@ -25,6 +30,9 @@ jobs:
       - name: Stage Embed Tokens files for same-origin delivery
         if: ${{ inputs.stage_embed_tokens }}
         run: python3 feasibility/stage-embed-tokens.py
+      - name: Select experimental DiT Q4v2
+        if: ${{ inputs.dit == 'q4v2' }}
+        run: python3 feasibility/select-dit.py
       - name: Bundle the browser app and workers
         working-directory: feasibility/.engine
         run: |
@@ -32,6 +40,6 @@ jobs:
           npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: scenering-ace-step-prototype
+          name: scenering-ace-step-${{ inputs.dit || 'fp16' }}-${{ inputs.stage_embed_tokens && 'same-origin-embed' || 'upstream-assets' }}
           path: feasibility/.engine/dist/
           if-no-files-found: error
