@@ -1,0 +1,5 @@
+node_modules/
+bun.lock
+feasibility/.engine/
+feasibility/__pycache__/
+.DS_Store

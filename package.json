@@ -1,0 +1,25 @@
+{
+  "name": "scenering-music-studio",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "setup": "python3 feasibility/setup-engine.py && npm --prefix feasibility/.engine ci",
+    "dev": "npm --prefix feasibility/.engine run dev --",
+    "build": "npm --prefix feasibility/.engine run build",
+    "lint": "node --check feasibility/probe.mjs && node --check feasibility/prototype/session.mjs && node --check feasibility/.engine/src/worker.js && node --check feasibility/.engine/src/lm-worker.js",
+    "preview": "npm --prefix feasibility/.engine run preview --"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.1.0",
+    "onnxruntime-web": "^1.24.3",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
+    "@vitejs/plugin-react": "^6.0.1",
+    "tailwindcss": "^4.2.2",
+    "vite": "^8.0.4"
+  }
+}

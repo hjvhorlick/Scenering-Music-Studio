@@ -20,6 +20,10 @@ for name in ('package.json', 'package-lock.json', 'vite.config.js', 'src/worker.
     if not data or (name.endswith('.bin') and len(data) != 3840000):
         raise ValueError(f'Unexpected upstream asset: {name}')
     path.write_bytes(data)
+import subprocess
+import sys
+
 for name in ('index.html', 'session.mjs'):
     shutil.copyfile(ROOT / 'prototype' / name, TARGET / name)
+subprocess.check_call([sys.executable, str(ROOT / 'patch-engine.py')])
 print('Ready: cd feasibility/.engine, then npm ci and npm run dev')
