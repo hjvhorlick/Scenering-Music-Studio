@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scenering | Hardware feasibility</title><style>body{max-width:700px;margin:48px auto;padding:0 20px;background:#141522;color:#f0efff;font:16px/1.55 system-ui}h1{font-weight:400}section{border-top:1px solid #595971;padding:14px 0}a{color:#c9bdff}pre{white-space:pre-wrap}button,textarea{font:inherit}textarea{width:100%;min-height:210px;box-sizing:border-box}</style>
+<main><p>SCENERING MUSIC STUDIO · PHASE 1</p><h1>Can this computer generate music?</h1><p>Use Chrome or Edge on the ASUS. Integrated graphics can support WebGPU; a dedicated GPU is not required. The browser check is optional and does not replace a real generation test.</p>
+<section><h2>1. Check the browser</h2><button id="check">Check WebGPU and storage</button><pre id="out" role="status">Not checked.</pre><p>Open chrome://gpu or edge://gpu and record the active adapter, WebGPU acceleration status and driver warnings. In Windows Task Manager → Performance → Memory, record Available RAM.</p></section>
+<section><h2>2. Run a real instrumental test</h2><p>The <a href="https://huggingface.co/spaces/shreyask/ace-step-webgpu" target="_blank" rel="noopener noreferrer">upstream Space</a> is not the documented ~2 GB build: two required files alone total 5.58 GB. No smaller runnable revision has been identified. The separate local prototype uses this exact reference pipeline with its actual download warning; see the repository README for setup. See the <a href="ENGINE-FINDINGS.md">engine findings</a>.</p><p>In the local prototype, start the 10-second instrumental test and request “Instrumental only, warm acoustic guitar, soft percussion, upbeat and steady.” Time loading and generation separately. Observe Windows available RAM and the browser Task Manager’s memory footprint. Play the actual audio and check for silence, artifacts and coherence. Repeat to check stability and cache reuse. Try vocals only after instrumentals pass.</p></section>
+<section><h2>3. Record the result</h2><label for="notes">Test notes (copy with the diagnostics when reporting)</label><textarea id="notes">GPU status / acceleration warnings:
+Available RAM before / lowest observed:
+Peak browser memory footprint:
+Engine revision / duration:
+Download bytes / cache reuse:
+Model load time / generation time:
+Playback / coherence / artifacts:
+Repeat result / exact errors:</textarea></section></main><script type="module" src="probe.mjs"></script></html>

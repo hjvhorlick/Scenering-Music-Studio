@@ -1,0 +1,29 @@
+name: Build ACE-Step feasibility prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: ['arena/f68eb01f-scenering-music-studio']
+    paths: ['feasibility/**', '.github/workflows/ace-step-prototype.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Stage pinned reference assets
+        run: python3 feasibility/setup-engine.py
+      - name: Bundle the browser app and workers
+        working-directory: feasibility/.engine
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scenering-ace-step-prototype
+          path: feasibility/.engine/dist/
+          if-no-files-found: error
