@@ -2,6 +2,10 @@ name: Build ACE-Step feasibility prototype
 on:
   workflow_dispatch:
     inputs:
+      stream_cache:
+        description: Experimental streamed disk staging (reference loader when disabled)
+        type: boolean
+        default: false
       dit:
         description: DiT comparison build (FP16 is the reference)
         type: choice
@@ -12,7 +16,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: ['main', 'arena/b61551c2-scenering-music-studio']
+    branches: ['main', 'arena/42ee0ead-scenering-music-studio']
     paths: ['feasibility/**', '.github/workflows/ace-step-prototype.yml']
 permissions:
   contents: read
@@ -33,6 +37,9 @@ jobs:
       - name: Select experimental DiT Q4v2
         if: ${{ inputs.dit == 'q4v2' }}
         run: python3 feasibility/select-dit.py
+      - name: Enable experimental streamed cache
+        if: ${{ inputs.stream_cache }}
+        run: python3 feasibility/select-stream-cache.py
       - name: Bundle the browser app and workers
         working-directory: feasibility/.engine
         run: |
@@ -40,6 +47,6 @@ jobs:
           npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: scenering-ace-step-${{ inputs.dit || 'fp16' }}-${{ inputs.stage_embed_tokens && 'same-origin-embed' || 'upstream-assets' }}
+          name: scenering-ace-step-${{ inputs.dit || 'fp16' }}-${{ inputs.stage_embed_tokens && 'same-origin-embed' || 'upstream-assets' }}-${{ inputs.stream_cache && 'stream-cache' || 'reference-cache' }}
           path: feasibility/.engine/dist/
           if-no-files-found: error
