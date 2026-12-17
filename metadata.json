@@ -1,0 +1,8 @@
+{
+  "name": "Scenering Music Studio",
+  "description": "Free AI music & song creation studio powered by open-source ACE-Step 1.5 on free cloud GPUs (Google Colab / Kaggle T4) with a built-in AI songwriting assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

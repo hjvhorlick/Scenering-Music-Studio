@@ -5,16 +5,26 @@
   "type": "module",
   "scripts": {
     "setup": "python3 feasibility/setup-engine.py && npm --prefix feasibility/.engine ci",
-    "dev": "npm --prefix feasibility/.engine run dev --",
-    "build": "npm --prefix feasibility/.engine run build",
-    "lint": "node --check feasibility/probe.mjs && node --check feasibility/prototype/session.mjs && node --check feasibility/.engine/src/worker.js && node --check feasibility/.engine/src/lm-worker.js",
-    "preview": "npm --prefix feasibility/.engine run preview --"
+    "dev": "tsx server.ts",
+    "build": "vite build",
+    "start": "node server.ts",
+    "lint": "tsc --noEmit && node --check feasibility/probe.mjs && node --check feasibility/prototype/session.mjs",
+    "preview": "NODE_ENV=production node server.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.10.0",
     "@huggingface/transformers": "^4.1.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "express": "^5.3.0",
+    "lucide-react": "^1.93.0",
     "onnxruntime-web": "^1.24.3",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.2",

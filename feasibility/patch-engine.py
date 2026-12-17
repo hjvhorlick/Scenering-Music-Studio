@@ -247,6 +247,206 @@ def patch_engine() -> None:
     old_lm_fetch_start = lm.index('async function fetchBuffer(url, label) {')
     old_lm_fetch_end = lm.index('\nfunction tensor(', old_lm_fetch_start)
     lm = lm[:old_lm_fetch_start] + FETCH_HELPER + '\n' + lm[old_lm_fetch_end:]
+    lm = replace_once(
+        lm,
+        '''async function loadModel() {
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.simd = true;
+
+  post("status", { message: "Loading LM tokenizer..." });
+  tokenizer = await AutoTokenizer.from_pretrained(LM_TOKENIZER_REPO);
+
+  post("status", { message: "Loading LM graph..." });
+  const graphBuf = await fetchBuffer(`${ONNX_BASE}/lm_kv_q4.onnx`, "LM graph");
+
+  post("status", { message: "Loading LM weights (1.24 GB q4)..." });
+  const weightsBuf = await fetchBuffer(`${ONNX_BASE}/lm_kv_q4.onnx.data`, "LM weights");
+
+  post("status", { message: "Creating LM session..." });
+  // Try WebGPU first (faster), fall back to WASM if unsupported ops
+  try {
+    session = await ort.InferenceSession.create(graphBuf, {
+      executionProviders: ["webgpu"],
+      externalData: [{ path: "lm_kv_q4.onnx.data", data: weightsBuf }],
+    });
+    post("status", { message: "LM on WebGPU" });
+  } catch (err) {
+    console.warn("LM WebGPU failed, falling back to WASM:", err.message);
+    session = await ort.InferenceSession.create(graphBuf, {
+      executionProviders: ["wasm"],
+      externalData: [{ path: "lm_kv_q4.onnx.data", data: weightsBuf }],
+    });
+    post("status", { message: "LM on WASM (WebGPU unsupported)" });
+  }
+
+  post("status", { message: "LM ready" });
+  post("loaded");
+}''',
+        '''async function loadModel(forceWasm = false) {
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.simd = true;
+
+  if (!tokenizer) {
+    post("status", { message: "Loading LM tokenizer..." });
+    tokenizer = await AutoTokenizer.from_pretrained(LM_TOKENIZER_REPO);
+  }
+
+  post("status", { message: "Loading LM graph..." });
+  const graphBuf = await fetchBuffer(`${ONNX_BASE}/lm_kv_q4.onnx`, "LM graph");
+
+  post("status", { message: "Loading LM weights (1.24 GB q4)..." });
+  const weightsBuf = await fetchBuffer(`${ONNX_BASE}/lm_kv_q4.onnx.data`, "LM weights");
+
+  post("status", { message: "Creating LM session..." });
+  if (!forceWasm) {
+    // Try WebGPU first (faster), fall back to WASM if unsupported ops
+    try {
+      session = await ort.InferenceSession.create(graphBuf, {
+        executionProviders: ["webgpu"],
+        externalData: [{ path: "lm_kv_q4.onnx.data", data: weightsBuf }],
+      });
+      post("status", { message: "LM on WebGPU" });
+      post("status", { message: "LM ready" });
+      post("loaded");
+      return;
+    } catch (err) {
+      console.warn("LM WebGPU failed, falling back to WASM:", err.message);
+    }
+  }
+
+  session = await ort.InferenceSession.create(graphBuf, {
+    executionProviders: ["wasm"],
+    externalData: [{ path: "lm_kv_q4.onnx.data", data: weightsBuf }],
+  });
+  post("status", { message: forceWasm ? "LM on WASM (WebGPU device lost fallback)" : "LM on WASM (WebGPU unsupported)" });
+  post("status", { message: "LM ready" });
+  post("loaded");
+}''',
+        'lm-worker.js loadModel',
+    )
+    lm = replace_once(
+        lm,
+        '''  // Prefill
+  post("status", { message: `LM prefill (${promptIds.length} tokens)...` });
+  const prefillIds = new BigInt64Array(promptIds.map(BigInt));
+  const prefillMask = new BigInt64Array(promptIds.length).fill(1n);
+  const prefillPos = new BigInt64Array(promptIds.map((_, i) => BigInt(i)));
+
+  let outputs = await session.run({
+    input_ids: tensor(prefillIds, [1, promptIds.length], "int64"),
+    attention_mask: tensor(prefillMask, [1, promptIds.length], "int64"),
+    position_ids: tensor(prefillPos, [1, promptIds.length], "int64"),
+    ...createEmptyKV(),
+  });
+  let kv = extractKV(outputs);
+
+  let lastLogits = outputs.logits.data.slice((promptIds.length - 1) * VOCAB_SIZE, promptIds.length * VOCAB_SIZE);
+  let nextToken = sampleToken(lastLogits, allIds);
+  allIds.push(nextToken);
+
+  // Decode loop — exit early once we have enough audio codes
+  let codesSoFar = 0;
+  for (let step = 0; step < maxNewTokens - 1; step++) {
+    if (nextToken === EOS_ID) break;
+    if (codesSoFar >= numCodes5Hz) break;  // have enough codes, stop early
+    if (step % 20 === 0) {
+      const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+      const tps = (step / Math.max(parseFloat(elapsed), 0.1)).toFixed(1);
+      post("status", { message: `LM: ${step} tokens, ${codesSoFar}/${numCodes5Hz} codes (${tps} tok/s)` });
+    }
+
+    const seqLen = allIds.length;
+    outputs = await session.run({
+      input_ids: tensor(new BigInt64Array([BigInt(nextToken)]), [1, 1], "int64"),
+      attention_mask: tensor(new BigInt64Array(seqLen).fill(1n), [1, seqLen], "int64"),
+      position_ids: tensor(new BigInt64Array([BigInt(seqLen - 1)]), [1, 1], "int64"),
+      ...kv,
+    });
+    kv = extractKV(outputs);
+    lastLogits = outputs.logits.data.slice(0, VOCAB_SIZE);
+    nextToken = sampleToken(lastLogits, allIds);
+    allIds.push(nextToken);
+
+    // Streaming decode — check if this token is an audio code
+    const tokText = tokenizer.decode([nextToken], { skip_special_tokens: false });
+    if (audioCodeTokenRegex.test(tokText)) codesSoFar++;
+    audioCodeTokenRegex.lastIndex = 0;
+  }''',
+        '''  // Prefill
+  post("status", { message: `LM prefill (${promptIds.length} tokens)...` });
+  const runPrefill = async () => {
+    const prefillIds = new BigInt64Array(promptIds.map(BigInt));
+    const prefillMask = new BigInt64Array(promptIds.length).fill(1n);
+    const prefillPos = new BigInt64Array(promptIds.map((_, i) => BigInt(i)));
+    const emptyKv = createEmptyKV();
+    try {
+      return await session.run({
+        input_ids: tensor(prefillIds, [1, promptIds.length], "int64"),
+        attention_mask: tensor(prefillMask, [1, promptIds.length], "int64"),
+        position_ids: tensor(prefillPos, [1, promptIds.length], "int64"),
+        ...emptyKv,
+      });
+    } finally {
+      for (const t of Object.values(emptyKv)) t.dispose?.();
+    }
+  };
+
+  let outputs;
+  try {
+    outputs = await runPrefill();
+  } catch (err) {
+    const msg = err?.message || String(err);
+    if (!/Device was lost|mapAsync|GPUBuffer|WebGPU/i.test(msg)) throw err;
+    post("status", { message: "LM WebGPU device lost during prefill — switching LM to CPU (WASM)..." });
+    try { await session?.release?.(); } catch (_) {}
+    session = null;
+    await loadModel(true);
+    post("status", { message: `Retrying LM prefill on WASM (${promptIds.length} tokens)...` });
+    outputs = await runPrefill();
+  }
+  let kv = extractKV(outputs);
+
+  const logitsData = await outputs.logits.getData();
+  let lastLogits = logitsData.slice((promptIds.length - 1) * VOCAB_SIZE, promptIds.length * VOCAB_SIZE);
+  outputs.logits?.dispose?.();
+  let nextToken = sampleToken(lastLogits, allIds);
+  allIds.push(nextToken);
+
+  // Decode loop — exit early once we have enough audio codes
+  let codesSoFar = 0;
+  for (let step = 0; step < maxNewTokens - 1; step++) {
+    if (nextToken === EOS_ID) break;
+    if (codesSoFar >= numCodes5Hz) break;  // have enough codes, stop early
+    if (step % 20 === 0) {
+      const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+      const tps = (step / Math.max(parseFloat(elapsed), 0.1)).toFixed(1);
+      post("status", { message: `LM: ${step} tokens, ${codesSoFar}/${numCodes5Hz} codes (${tps} tok/s)` });
+    }
+
+    const seqLen = allIds.length;
+    const prevKv = kv;
+    outputs = await session.run({
+      input_ids: tensor(new BigInt64Array([BigInt(nextToken)]), [1, 1], "int64"),
+      attention_mask: tensor(new BigInt64Array(seqLen).fill(1n), [1, seqLen], "int64"),
+      position_ids: tensor(new BigInt64Array([BigInt(seqLen - 1)]), [1, 1], "int64"),
+      ...prevKv,
+    });
+    kv = extractKV(outputs);
+    for (const t of Object.values(prevKv)) t.dispose?.();
+    const stepLogits = await outputs.logits.getData();
+    lastLogits = stepLogits.slice(0, VOCAB_SIZE);
+    outputs.logits?.dispose?.();
+    nextToken = sampleToken(lastLogits, allIds);
+    allIds.push(nextToken);
+
+    // Streaming decode — check if this token is an audio code
+    const tokText = tokenizer.decode([nextToken], { skip_special_tokens: false });
+    if (audioCodeTokenRegex.test(tokText)) codesSoFar++;
+    audioCodeTokenRegex.lastIndex = 0;
+  }
+  for (const t of Object.values(kv)) t.dispose?.();''',
+        'lm-worker.js generate',
+    )
     lm_path.write_text(lm, encoding='utf-8')
 
     # Patch worker.js while keeping stage-embed-tokens.py and select-dit.py needles intact
